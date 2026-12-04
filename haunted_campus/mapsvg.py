@@ -162,13 +162,13 @@ def render(incidents, zones, keep=None, building=None, building_summaries=None, 
             query["report"] = "1"
            href = escape("/?" + urlencode(query), quote=True)
 
-out.append(
-    f'<a class="map-pin-cell" href="{href}#report-form" '
-    f'aria-label="Pin incident near campus coordinates {cx:.0f}, {cy:.0f}">'
-    f'<title>Choose this map area · X {cx:.0f} m, Y {cy:.0f} m</title>'
-    f'<rect x="{px:.1f}" y="{py:.1f}" width="{pw:.1f}" height="{ph:.1f}" '
-    f'fill="transparent" stroke="none" pointer-events="all"/></a>'
-)
+  out.append(
+      f'<a class="map-pin-cell" href="{href}#report-form" '
+      f'aria-label="Pin incident near campus coordinates {cx:.0f}, {cy:.0f}">'
+      f'<title>Choose this map area · X {cx:.0f} m, Y {cy:.0f} m</title>'
+      f'<rect x="{px:.1f}" y="{py:.1f}" width="{pw:.1f}" height="{ph:.1f}" '
+      f'fill="transparent" stroke="none" pointer-events="all"/></a>'
+  )
 
     # More active reports at a location cast a stronger patch of shadow.
     max_density = max(
