@@ -1,0 +1,24 @@
+{% extends "base.html" %}{% block title %}Analytics · The Haunted Campus{% endblock %}{% block body %}
+<section class="page-heading"><div><div class="eyebrow">The incident observatory</div><h1>Campus activity report</h1><p>Turn scattered reports into a clearer maintenance picture. The figures below are calculated from the local incident database.</p></div><div class="right-note">SPATIAL ENGINE<br>DBSCAN + HAVERSINE</div></section>
+<section class="stats">
+<div class="stat"><div class="label">Total reports</div><div class="number">{{ total }}</div><div class="hint">All recorded incidents</div></div>
+<div class="stat"><div class="label">Active workload</div><div class="number">{{ live_count }}</div><div class="hint">Open + in progress</div></div>
+<div class="stat"><div class="label">Urgent workload</div><div class="number">{{ urgent_count }}</div><div class="hint">Severity level 3</div></div>
+<div class="stat"><div class="label">Resolution rate</div><div class="number">{{ resolution_rate }}%</div><div class="hint">Resolved / all reports</div></div>
+</section>
+<div class="layout-halves">
+<section class="panel"><div class="eyebrow">Workflow health</div><h2>Incident status</h2>
+{% for status,label,color in [('open','Open','#f4bf68'),('in_progress','In progress','#9cc9f4'),('resolved','Resolved','#93d6aa')] %}
+<div style="display:flex;justify-content:space-between;gap:1rem"><span>{{ label }}</span><strong>{{ statuses[status] }}</strong></div><div class="bar-track"><div class="bar" style="width:{{ (100*statuses[status]/total) if total else 0 }}%;background:{{ color }}"></div></div>
+{% endfor %}<p class="subtle">{% if average_resolution_hours is not none %}Average time to resolution: {{ average_resolution_hours }} hours (based on resolved reports).{% else %}Average resolution time will appear when incidents have been resolved.{% endif %}</p></section>
+<section class="panel"><div class="eyebrow">Incident taxonomy</div><h2>Active reports by monster</h2>
+{% for monster,count in by %}<div style="display:flex;align-items:center;gap:.5rem">{{ icon(monster,22) }}<span style="flex:1">{{ monsters[monster][0] }}</span><strong>{{ count }}</strong></div><div class="bar-track"><div class="bar" style="width:{{ 100*count/top }}%;background:{{ monsters[monster][2] }}"></div></div>{% else %}<div class="empty">No active incidents.</div>{% endfor %}</section>
+</div>
+<section class="panel" style="margin-top:1rem"><div class="panel-head"><div><div class="eyebrow">Spatial analytics</div><h2>Haunted Zones ranked by priority</h2></div><span class="badge">35 m radius · minimum 3 points</span></div>
+<div class="table-wrap"><table><thead><tr><th>Zone</th><th>Incidents</th><th>Urgent</th><th>Dominant areas</th><th>Priority score</th></tr></thead><tbody>
+{% for zone in zones %}<tr><td>{{ icon(zone.monster) }} <strong>{{ monsters[zone.monster][0] }}</strong></td><td>{{ zone.count }}</td><td>{{ zone.urgent }}</td><td>{% for area,count in zone.buildings.items() %}<span class="badge">{{ area }} · {{ count }}</span> {% endfor %}</td><td><strong>{{ zone.score }}</strong></td></tr>{% else %}<tr><td colspan="5" class="muted">No clusters currently meet the DBSCAN threshold.</td></tr>{% endfor %}</tbody></table></div>
+<p class="subtle">A Haunted Zone is a group of nearby unresolved incidents. Monster identity represents the dominant incident family; Ghost represents a mixed cluster.</p>
+</section>
+<section class="panel" style="margin-top:1rem"><div class="panel-head"><h2>Recent incident activity</h2><a href="/" class="subtle">Open campus map →</a></div><div class="table-wrap"><table><thead><tr><th>Report</th><th>Area</th><th>Category</th><th>Status</th><th>Reported by</th></tr></thead><tbody>
+{% for incident in recent %}<tr><td><a class="incident-title" href="{{ url_for('incident_detail',incident_id=incident.id) }}">{{ incident.title }}</a><div class="subtle">#{{ incident.id }}</div></td><td>{{ incident.building }}</td><td>{{ icon(categories[incident.category]) }} {{ incident.category|title }}</td><td>{{ incident.status|replace('_',' ')|title }}</td><td>{{ incident.reporter }}</td></tr>{% else %}<tr><td colspan="5">No activity yet.</td></tr>{% endfor %}</tbody></table></div></section>
+{% endblock %}

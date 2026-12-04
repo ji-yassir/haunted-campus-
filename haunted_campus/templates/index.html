@@ -1,0 +1,173 @@
+{% extends "base.html" %}
+{% block title %}Campus map · The Haunted Campus{% endblock %}
+{% block body %}
+<section class="page-heading">
+  <div>
+    <div class="eyebrow">The night shift starts here</div>
+    <h1>Something is stirring on campus.</h1>
+    <p>Choose a campus location to reveal the monsters behind its incidents. More reports and higher severity make each monster grow.</p>
+  </div>
+  <div class="right-note">LOCAL DEMO ENVIRONMENT<br>INPT layout · schematic, not surveyed</div>
+</section>
+
+<section class="stats">
+  <div class="stat"><div class="label">All incidents</div><div class="number">{{ total_incidents }}</div><div class="hint">Including resolved reports</div></div>
+  <div class="stat"><div class="label">Unresolved</div><div class="number">{{ open_count }}</div><div class="hint">Still haunting the campus</div></div>
+  <div class="stat"><div class="label">Urgent cases</div><div class="number">{{ urgent_count }}</div><div class="hint">Severity level 3</div></div>
+  <div class="stat"><div class="label">Haunted Zones</div><div class="number">{{ zones|length }}</div><div class="hint">Clusters detected by DBSCAN</div></div>
+</section>
+
+<section class="panel map-panel" id="campus-map">
+  <div class="panel-head">
+    <div><div class="eyebrow">Live campus overview</div><h2>Explore the haunted grounds</h2></div>
+    <span class="badge">{{ open_count }} active reports</span>
+  </div>
+  <div class="chips">
+    {% for key in monsters %}<a class="chip{% if sel_m == key %} active{% endif %}" href="/?m={{ key }}">{{ icon(key) }} {{ monsters[key][0] }} <span>{{ counts.get(key,0) }}</span></a>{% endfor %}
+    {% if filtered %}<a class="chip active" href="/">✕ Clear: {{ filtered }}</a>{% endif %}
+  </div>
+  {{ svg }}
+  <div class="map-legend">
+    <span><i class="legend-dot" style="background:#f4bf68"></i>Individual incident</span>
+    <span><i class="legend-dot" style="background:#c4b5fd"></i>DBSCAN Haunted Zone</span>
+    <span><i class="legend-dot" style="background:#100d19"></i>More active monsters cast deeper shadows</span>
+    <span>Click a building to report an incident there</span>
+    <span><i class="legend-dot" style="background:#d84f9c"></i>Rift / isolated Bâtiment C</span>
+  </div>
+  <p class="map-hint">Locations follow your hand-drawn INPT layout. Bâtiment C stands alone beyond the Rift and is reached by the causeway. The drawing is approximate. Click empty ground to pin a report within this schematic.</p>
+</section>
+
+{% if selected_building and selected_summary %}
+<section class="panel building-inspector" id="building-inspector" style="margin-top:1rem">
+  <div class="panel-head">
+    <div><div class="eyebrow">Location investigation</div><h2>{{ selected_building }}</h2>
+      <p class="subtle">{{ selected_summary.count }} active reports · {{ selected_summary.urgent }} urgent · highest severity {{ selected_summary.highest_severity }}/3</p>
+    </div>
+    <a class="btn small secondary" href="/">Close investigation</a>
+  </div>
+  {% if selected_summary.monsters %}
+  <p class="map-hint">Monster size represents the number of reports and their average severity. The count badge is the exact number of unresolved incidents for that monster family.</p>
+  <div class="monster-grid">
+    {% for monster in selected_summary.monsters %}
+    <article class="monster-card" style="--monster-color:{{ monster.color }}">
+      <div class="monster-card-top">
+        <span class="monster-pop-art" style="--pop-scale:{{ monster.visual_scale }}">{{ icon(monster.key,34) }}</span>
+        <span class="monster-total">×{{ monster.count }}</span>
+      </div>
+      <strong>{{ monster.name }}</strong>
+      <span class="monster-meta">{{ monster.count }} issue{% if monster.count != 1 %}s{% endif %} · average severity {{ monster.avg_severity }}/3</span>
+      <span class="monster-meta">{{ monster.urgent }} urgent · maximum severity {{ monster.max_severity }}/3</span>
+      <div class="severity-track" aria-label="Average severity {{ monster.avg_severity }} out of 3"><span style="width:{{ (monster.avg_severity / 3 * 100)|round }}%"></span></div>
+      <small>Issue types: {% for category, amount in monster.categories.items() %}{{ category|title }} ({{ amount }}){% if not loop.last %}, {% endif %}{% endfor %}</small>
+    </article>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="quiet-building"><span>👻</span><strong>No active incidents here.</strong><small>This area is quiet for now. Resolved reports remain in the incident history.</small></div>
+  {% endif %}
+</section>
+{% endif %}
+
+<div class="layout-two" style="margin-top:1rem">
+  <section class="panel" id="haunted-zones">
+    <div class="panel-head"><h2>Haunted Zones</h2><span class="badge">DBSCAN · 35 m</span></div>
+    {% if zones %}
+    <div class="zone-list">
+      {% for zone in zones %}
+      <a class="zone-card" href="/?z={{ loop.index0 }}#haunted-zones">
+        <span class="zone-icon" style="border:1px solid {{ monsters[zone.monster][2] }}55">{{ icon(zone.monster,30) }}</span>
+        <span class="zone-info"><strong>{{ monsters[zone.monster][0] }}{% if zone.monster == 'ghost' %} anomaly{% else %} hotspot{% endif %}</strong><small>{{ zone.count }} incidents · {{ zone.buildings|length }} location areas · {{ zone.urgent }} urgent</small></span>
+        <span class="zone-score">{{ zone.score }}<small class="subtle" style="display:block">priority</small></span>
+      </a>
+      {% endfor %}
+    </div>
+    {% else %}<div class="empty">No Haunted Zones detected. The campus is quiet… for now.</div>{% endif %}
+  </section>
+
+  <section class="panel{% if report_dialog %} report-dialog{% endif %}" id="report-form"{% if report_dialog %} role="dialog" aria-modal="true" aria-labelledby="report-form-title"{% endif %}>
+    <div class="report-heading">
+      <div>
+        <div class="eyebrow">A new breach has been detected</div>
+        <h2 id="report-form-title">Something escaped from <span>{{ selected_building or "campus" }}</span>.</h2>
+        <p>Identify the creature. Choose how dangerous it is. Watch the building before you send the report.</p>
+        {% if selected_building %}<div class="report-location"><span>Location locked</span><strong>{{ selected_building }}</strong></div>{% endif %}
+      </div>
+      <a class="report-dialog-close" href="{{ url_for('index', b=selected_building) if selected_building else url_for('index') }}#campus-map" aria-label="Close incident report">×</a>
+    </div>
+    <form method="post" action="{{ url_for('report') }}" class="report-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="field full"><label for="title">What did you notice? *</label><input id="title" name="title" maxlength="120" required placeholder="e.g. A swarm of gremlins in the computer lab"></div>
+      <fieldset class="choice-field full">
+        <legend>Choose the monster</legend>
+        <div class="breach-stage" aria-label="Monsters emerging from {{ selected_building or 'campus' }}">
+          <span class="stage-caption">They are coming out...</span>
+          <span class="stage-building" aria-hidden="true"></span>
+          <div class="breach-creatures" aria-hidden="true">
+            {% for monster in report_monsters %}
+            <div class="creature-set creature-{{ monster.key }}" style="--monster-color:{{ monster.color }}">
+              {% for _ in range(8) %}<span>{{ icon(monster.key,34) }}</span>{% endfor %}
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+        <div class="monster-choices">
+          {% for monster in report_monsters %}
+          <input class="choice-input" id="monster-{{ monster.key }}" type="radio" name="category" value="{{ monster.category }}" {% if monster.key == 'frankenstein' %}checked{% endif %} required>
+          <label class="monster-choice" for="monster-{{ monster.key }}" style="--choice-color:{{ monster.color }}">
+            <span class="choice-icon">{{ icon(monster.key,28) }}</span><strong>{{ monster.name }}</strong><small>{{ loop.index }}/{{ report_monsters|length }}</small>
+          </label>
+          {% endfor %}
+        </div>
+      </fieldset>
+      <fieldset class="choice-field full">
+        <legend>Threat level</legend>
+        <div class="threat-choices">
+          <input class="choice-input" id="severity-friendly" type="radio" name="severity" value="1">
+          <label class="threat-choice friendly" for="severity-friendly"><span>☾</span><strong>Friendly</strong><small>Harmless / curious</small></label>
+          <input class="choice-input" id="severity-hostile" type="radio" name="severity" value="2" checked>
+          <label class="threat-choice hostile" for="severity-hostile"><span>⚠</span><strong>Hostile</strong><small>Dangerous behaviour</small></label>
+          <input class="choice-input" id="severity-nightmare" type="radio" name="severity" value="3">
+          <label class="threat-choice nightmare" for="severity-nightmare"><span>☠</span><strong>Nightmare</strong><small>Extreme threat</small></label>
+        </div>
+      </fieldset>
+      <div class="field">
+        <label for="reporter">Your name (optional)</label>
+        <input id="reporter" name="reporter" maxlength="60" placeholder="Anonymous">
+      </div>
+      <div class="field">
+        <label for="description">Details (optional)</label>
+        <input id="description" name="description" maxlength="1200" placeholder="What happened?">
+      </div>
+      {% if selected_building %}
+      <input type="hidden" id="building" name="building" value="{{ selected_building }}">
+      {% else %}
+      <div class="field full"><label for="building">Building / area *</label><select id="building" name="building" required>{% for building in buildings %}<option value="{{ building }}">{{ building }}</option>{% endfor %}</select></div>
+      {% endif %}
+      <input type="hidden" id="map_x" name="map_x" value="{{ '%.1f'|format(report_pin[0]) if report_pin else '' }}">
+      <input type="hidden" id="map_y" name="map_y" value="{{ '%.1f'|format(report_pin[1]) if report_pin else '' }}">
+      <div class="field full">
+        <button class="btn release-report" type="submit">👻 Release the report</button>
+        {% if report_pin %}<p class="rep-note">The selected location and map pin (X {{ '%.1f'|format(report_pin[0]) }} m, Y {{ '%.1f'|format(report_pin[1]) }} m) will be attached automatically. <a href="{{ url_for('index', b=selected_building, report=1) if selected_building else url_for('index', report=1) }}#report-form">Choose another point</a>.</p>
+        {% elif selected_building %}<p class="rep-note">The selected building and an approximate map location will be attached automatically.</p>
+        {% else %}<p class="rep-note">Choose a building above. An approximate map location will be attached automatically.</p>{% endif %}
+      </div>
+    </form>
+  </section>
+</div>
+
+<section class="panel" style="margin-top:1rem">
+  <div class="panel-head"><div><div class="eyebrow">Operations queue</div><h2>Highest-priority incidents</h2></div><span class="badge">{{ total }} matching · showing up to 20</span></div>
+  <div class="table-wrap"><table><thead><tr><th>Incident</th><th>Monster</th><th>Area</th><th>Severity</th><th>Status</th><th>Priority</th><th>Action</th></tr></thead><tbody>
+  {% for incident in ranked %}
+  <tr>
+    <td><a class="incident-title" href="{{ url_for('incident_detail',incident_id=incident.id) }}">{{ incident.title }}</a><div class="subtle">#{{ incident.id }} · {{ incident.reporter }}</div></td>
+    <td>{{ icon(categories[incident.category]) }} {{ incident.category|title }}</td><td>{{ incident.building }}</td>
+    <td><span class="badge {% if incident.severity == 3 %}urgent{% elif incident.severity == 1 %}success{% endif %}">{{ ['','Minor','Serious','Urgent'][incident.severity] }}</span></td>
+    <td>{{ incident.status|replace('_',' ')|title }}</td><td><strong>{{ incident.priority }}</strong></td>
+    <td>{% if is_admin %}<form class="inline-form" method="post" action="{{ url_for('set_status',incident_id=incident.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="next" value="{{ request.full_path }}"><select name="status" aria-label="New status for incident {{ incident.id }}">{% for status in ['open','in_progress','resolved'] %}<option value="{{ status }}" {% if incident.status == status %}selected{% endif %}>{{ status|replace('_',' ')|title }}</option>{% endfor %}</select><button class="btn small secondary">Save</button></form>{% else %}<a class="btn small secondary" href="{{ url_for('incident_detail',incident_id=incident.id) }}">Details</a>{% endif %}</td>
+  </tr>
+  {% else %}<tr><td colspan="7" class="muted">No incidents match this filter.</td></tr>{% endfor %}
+  </tbody></table></div>
+</section>
+
+{% endblock %}
