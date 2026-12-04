@@ -1,5 +1,5 @@
+.venv/
+venv/
 __pycache__/
-*.db
-build/
-dist/
-*.spec
+*.py[cod]
+.env
